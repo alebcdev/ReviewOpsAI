@@ -4,11 +4,13 @@
 
 ReviewOps AI is an AI-powered customer review intelligence application.
 
-The application allows users to upload CSV files containing customer reviews, regardless of their original column names or structure.
+Users can upload CSV files containing customer reviews, even when their column names, number of columns, order and data types are unknown.
 
-An AI agent will analyze the uploaded reviews and answer natural-language questions about customer sentiment, topics, ratings, products and trends.
+An AI agent will analyze uploaded reviews and answer natural-language questions about customer sentiment, topics, ratings, products, statistics and trends.
 
 The project is designed as a professional Data & AI portfolio project, demonstrating practical skills in backend development, data engineering, AI orchestration and containerization.
+
+A fundamental design requirement is that the only mandatory field is the review text. All other metadata fields are optional.
 
 ## 2. Main objectives
 
@@ -24,10 +26,9 @@ The application must:
 8. Store normalized records in PostgreSQL.
 9. Provide a conversational interface powered by an AI agent.
 10. Generate reliable statistics, sentiment analysis, topics and reports.
+11. Adapt available analytical capabilities to the information actually present in each dataset.
 
-The review text is the only mandatory field. Optional fields determine which analytical capabilities are available.
-
-The application must never invent missing dates, ratings, products or trends.
+The application must never invent missing dates, ratings, products, trends or other metadata.
 
 ## 3. Technology stack
 
@@ -36,9 +37,12 @@ The application must never invent missing dates, ratings, products or trends.
 | Programming language | Python 3.12 |
 | Backend API | FastAPI |
 | Data validation | Pydantic |
+| Configuration | Pydantic Settings |
 | Data processing | Pandas |
 | Database | PostgreSQL 17 |
 | ORM | SQLAlchemy 2.x |
+| Database driver | Psycopg 3 |
+| Migrations | Alembic |
 | AI framework | LangChain |
 | Agent orchestration | LangGraph |
 | Frontend | Streamlit |
@@ -49,12 +53,14 @@ The application must never invent missing dates, ratings, products or trends.
 
 An external LLM API will be used rather than a large locally hosted model.
 
+The LLM provider and model will be configurable through environment variables. API costs and usage limits must be considered.
+
 ## 4. Architecture
 
-The application will use three main services:
+The application uses three main services:
 
 - **Frontend:** Streamlit user interface.
-- **Backend:** FastAPI application containing business logic, CSV processing and the LangGraph agent.
+- **Backend:** FastAPI application containing business logic, CSV processing, database access and the LangGraph agent.
 - **Database:** PostgreSQL for datasets and normalized reviews.
 
 Logical architecture:
@@ -72,6 +78,8 @@ FastAPI Backend
  |
  +---- Data Validation and Normalization
  |
+ +---- Dataset and Review Persistence
+ |
  +---- LangGraph Agent
  |       |
  |       +---- Analytical Tools
@@ -83,77 +91,230 @@ FastAPI Backend
 PostgreSQL
 ```
 
-The LLM must not access PostgreSQL directly.
+The frontend communicates with the backend through the API.
 
-The agent will use controlled analytical tools. Python and SQL will perform deterministic calculations, while the LLM will interpret results and formulate natural-language answers.
+The backend owns database access and business logic.
+
+The LLM must not access PostgreSQL directly. It will interact with controlled analytical tools.
+
+Python and SQL will perform deterministic calculations. The LLM will interpret structured results and formulate natural-language answers.
 
 ## 5. CSV ingestion strategy
 
-Uploaded CSV files may contain unknown column names and structures.
+### 5.1 Fundamental requirement
+
+Uploaded CSV files may have unknown structures.
+
+The application must not assume:
+
+- Fixed column names.
+- Fixed column order.
+- A fixed number of columns.
+- Fixed data types.
+- That optional metadata fields are present.
+
+The only mandatory information is the review text.
+
+All other fields are optional and must be detected dynamically.
+
+### 5.2 Import pipeline
 
 The ingestion pipeline will follow these stages:
 
 1. File upload.
-2. Encoding and delimiter detection.
-3. Header and column inspection.
-4. Data profiling.
-5. Automatic column mapping.
-6. Manual mapping confirmation.
-7. Data validation.
-8. Normalization into a common schema.
-9. Persistence in PostgreSQL.
+2. Original file storage.
+3. File hash calculation.
+4. Encoding detection.
+5. Delimiter detection.
+6. Header inspection.
+7. Column profiling and type detection.
+8. Review text column identification.
+9. Optional metadata identification.
+10. Automatic column mapping.
+11. Manual mapping confirmation or correction.
+12. Data validation.
+13. Normalization.
+14. Persistence in PostgreSQL.
+15. Analytical capability detection.
+16. Import summary and error reporting.
+
+### 5.3 Optional fields
 
 Potential optional fields include:
 
-- Rating
-- Review date
-- Product
-- User identifier
-- Country
-- Source
+- Rating.
+- Review date.
+- Product.
+- User identifier.
+- Country.
+- Source.
+
+The internal normalized schema provides common fields for these attributes.
+
+Unknown or additional columns must remain accessible through the original row data.
+
+### 5.4 Data quality
+
+The ingestion pipeline must explicitly handle:
+
+- Missing values.
+- Empty review text.
+- Empty rows.
+- Invalid records.
+- Duplicate records.
+- Invalid dates.
+- Invalid ratings.
+- Inconsistent data types.
+- Unknown columns.
 
 Original values must be preserved to maintain traceability.
 
-Invalid rows, missing values and duplicates must be handled explicitly.
+The application must distinguish between missing information and invalid information.
+
+### 5.5 Analytical capabilities
+
+Available analytical capabilities must be determined from the actual dataset.
+
+For example:
+
+- Rating distribution requires usable rating values.
+- Temporal trends require usable dates.
+- Product comparisons require product information.
+- Review text analysis requires valid review text.
+
+The system must explain when an analysis cannot be performed because the required information is unavailable.
 
 ## 6. Initial database design
 
-The initial data model will contain two principal entities.
+The initial database contains two principal entities.
 
-### Dataset
+### 6.1 Dataset
 
-Stores metadata about uploaded CSV files:
+Stores metadata about uploaded CSV files.
 
-- id
-- filename
-- upload date
-- file hash
-- number of records
-- detected columns
-- confirmed column mapping
-- available analytical capabilities
-- processing status
+| Field | Database type | Purpose |
+|---|---|---|
+| id | UUID | Primary key |
+| filename | VARCHAR(255) | Original filename |
+| file_hash | VARCHAR(64) | File identification |
+| status | VARCHAR(30) | Processing status |
+| row_count | INTEGER | Total records |
+| valid_row_count | INTEGER | Valid records |
+| invalid_row_count | INTEGER | Invalid records |
+| original_columns | JSONB | Original column names |
+| column_mapping | JSONB | Original-to-normalized mapping |
+| column_profile | JSONB | Column profiling |
+| capabilities | JSONB | Available analyses |
+| csv_metadata | JSONB | CSV inspection metadata |
+| created_at | TIMESTAMPTZ | Creation timestamp |
 
-### Review
+### 6.2 Review
 
-Stores normalized review records:
+Stores normalized review records.
 
-- id
-- dataset_id
-- review_text
-- rating
-- review_date
-- product
-- user_id
-- country
-- raw_data (JSONB)
-- source_row
+| Field | Database type | Purpose |
+|---|---|---|
+| id | UUID | Primary key |
+| dataset_id | UUID | Dataset foreign key |
+| review_text | TEXT | Mandatory review text |
+| rating | NUMERIC(5,2) | Optional rating |
+| review_date | TIMESTAMPTZ | Optional review date |
+| product | TEXT | Optional product |
+| user_id | TEXT | Optional user identifier |
+| country | TEXT | Optional country |
+| source | TEXT | Optional source |
+| raw_data | JSONB | Original row data |
+| source_row | INTEGER | Original record position |
+| created_at | TIMESTAMPTZ | Creation timestamp |
 
-The original CSV file will also be preserved in persistent storage.
+The relationship between `datasets` and `reviews` uses `ON DELETE CASCADE`.
 
-The schema may evolve as implementation requirements become clearer.
+The JSONB fields preserve flexible metadata and original values.
 
-## 7. AI agent design
+The initial database migration has been generated, reviewed and successfully applied using Alembic.
+
+### 6.3 Original file storage
+
+The original CSV file must also be preserved in persistent storage.
+
+This functionality is pending implementation.
+
+The storage design must maintain the association between each original file and its dataset record.
+
+## 7. Database configuration and migrations
+
+Database configuration is managed through Pydantic Settings.
+
+Secrets and environment-specific configuration must remain outside the source code.
+
+The SQLAlchemy engine and session management are implemented in:
+
+```text
+backend/app/db/session.py
+```
+
+The application configuration is implemented in:
+
+```text
+backend/app/core/config.py
+```
+
+The SQLAlchemy models are implemented in:
+
+```text
+backend/app/db/models.py
+```
+
+Alembic configuration:
+
+```text
+alembic.ini
+migrations/
+    env.py
+    versions/
+```
+
+### Common Alembic commands
+
+Generate a migration:
+
+```powershell
+alembic revision --autogenerate -m "migration description"
+```
+
+Apply migrations:
+
+```powershell
+alembic upgrade head
+```
+
+Check current revision:
+
+```powershell
+alembic current
+```
+
+View migration history:
+
+```powershell
+alembic history
+```
+
+The initial migration is:
+
+```text
+fdffa08233c4_create_datasets_and_reviews.py
+```
+
+Its revision ID is:
+
+```text
+fdffa08233c4
+```
+
+The migration has been successfully applied and verified in PostgreSQL.
+
+## 8. AI agent design
 
 The project will use one LangGraph agent with controlled tools.
 
@@ -171,13 +332,15 @@ Planned capabilities:
 Important constraints:
 
 - No arbitrary SQL generation or execution by the LLM.
-- Analytical calculations must be deterministic.
+- Analytical calculations must be deterministic whenever possible.
 - Missing metadata must not be fabricated.
-- The agent must communicate when a requested analysis is not supported by the available data.
+- The agent must communicate when a requested analysis is unsupported by the available data.
+- Tools must expose structured inputs and outputs.
+- Database access must remain under backend control.
 
 Multi-agent architecture is explicitly out of scope for the MVP.
 
-## 8. Docker environment
+## 9. Docker environment
 
 The application is orchestrated with Docker Compose.
 
@@ -207,16 +370,22 @@ Inspect services:
 docker compose ps
 ```
 
-View logs:
+View all logs:
 
 ```powershell
 docker compose logs -f
 ```
 
-View a specific service:
+View API logs:
 
 ```powershell
 docker compose logs -f api
+```
+
+View database logs:
+
+```powershell
+docker compose logs -f db
 ```
 
 Stop services:
@@ -236,24 +405,27 @@ docker compose down -v
 - Frontend: http://localhost:8501
 - API: http://localhost:8000
 - API health: http://localhost:8000/health
+- Database health: http://localhost:8000/health/db
 - API documentation: http://localhost:8000/docs
 
-## 9. Development principles
+## 10. Development principles
 
 - Develop one task at a time.
 - Verify each implementation step before proceeding.
 - Keep code modular and maintainable.
 - Use environment variables for configuration and secrets.
 - Never commit `.env` or credentials.
-- Preserve source data and traceability.
-- Prefer deterministic Python/SQL calculations.
+- Preserve original data and traceability.
+- Support unknown CSV structures.
+- Treat all metadata except review text as optional.
+- Prefer deterministic Python and SQL calculations.
 - Keep the LLM responsible for interpretation rather than data computation.
 - Avoid unnecessary infrastructure and architectural complexity.
 - Prioritize a functional MVP that can be explained and defended in technical interviews.
 
-## 10. MVP scope and exclusions
+## 11. MVP scope and exclusions
 
-The MVP should be completed in approximately five intensive development days, while maintaining reasonable engineering quality.
+The MVP should be completed in approximately five intensive development days while maintaining reasonable engineering quality.
 
 Explicitly excluded from the initial scope:
 
@@ -266,9 +438,9 @@ Explicitly excluded from the initial scope:
 - Large locally hosted LLMs.
 - Vector databases and embeddings unless a concrete requirement emerges.
 
-## 11. Current implementation status
+## 12. Current implementation status
 
-As of 2026-11-23:
+**Last updated: 2026-11-23**
 
 ### Completed and verified
 
@@ -276,42 +448,53 @@ As of 2026-11-23:
 - Git repository initialized.
 - Initial project structure created.
 - FastAPI application created.
-- Health endpoint implemented and tested.
+- API health endpoint implemented.
+- Database health endpoint implemented.
 - Streamlit application created and tested.
 - Dockerfile created and tested.
 - Docker Compose configured.
 - PostgreSQL 17 container running and healthy.
-- Frontend, API and database containers started successfully.
-- Frontend and API access verified through the host machine.
+- SQLAlchemy installed and configured.
+- PostgreSQL connection verified through SQLAlchemy.
+- Pydantic Settings configured.
+- SQLAlchemy declarative base implemented.
+- Dataset and Review models implemented.
+- Alembic initialized and configured.
+- Initial migration generated and reviewed.
+- Initial migration applied successfully.
+- `datasets` and `reviews` tables verified in PostgreSQL.
+- Foreign key, indexes and JSONB fields verified.
+- Alembic current revision verified.
 
 ### Not yet implemented
 
-- SQLAlchemy integration.
-- Actual FastAPI-to-PostgreSQL connection.
-- Database models and migrations.
-- CSV upload and ingestion.
-- Data profiling and mapping.
-- Review persistence.
+- CSV upload endpoint.
+- Persistent original CSV file storage.
+- CSV inspection and profiling.
+- Encoding and delimiter detection.
+- Dynamic column mapping.
+- Manual mapping correction.
+- Data validation and normalization.
+- Review persistence through the ingestion pipeline.
+- Dataset analytical capability detection.
 - LangGraph agent.
 - Analytical tools.
 - LLM integration.
 - Full frontend/backend integration.
 - Automated tests.
 
-The current frontend is a placeholder. The current API only exposes the initial health endpoint.
+The current frontend is still a placeholder.
 
-## 12. Immediate next development phase
+The database schema exists, but the CSV ingestion pipeline has not yet been implemented.
 
-**Day 2 — Backend and database foundation**
+## 13. Immediate next development phase
 
-The next tasks are:
+**Day 2 — CSV ingestion foundation**
 
-1. Review dependencies and configuration.
-2. Configure PostgreSQL connection settings.
-3. Integrate SQLAlchemy 2.x.
-4. Implement database session management.
-5. Create initial database models.
-6. Verify actual database connectivity through FastAPI.
-7. Design the CSV ingestion service.
+The next development phase focuses on designing the CSV ingestion pipeline.
 
-All implementation work must be verified before being marked complete.
+The first implementation task should establish how arbitrary CSV files are inspected and profiled before any assumptions are made about their structure.
+
+The pipeline must identify the mandatory review text field, detect optional metadata and preserve unknown columns.
+
+Implementation must be incremental and verified at every stage.

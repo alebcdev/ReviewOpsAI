@@ -1,16 +1,18 @@
 # ReviewOps AI — Project Status
 
 **Last updated:** 2026-11-23  
-**Current phase:** Day 1 — Environment and Docker infrastructure  
-**Overall status:** Day 1 infrastructure completed and verified
+**Current phase:** Day 2 — Backend and database foundation
+**Overall status:** Initial backend and database foundation implemented and verified. CSV ingestion pending.
 
 ## 1. Project objective
 
 ReviewOps AI is an AI-powered customer review analysis application.
 
-Users will be able to upload CSV files containing customer reviews and interact with an AI agent to analyze customer feedback, sentiment, topics, ratings, statistics and trends.
+Users will be able to upload CSV files containing customer reviews, regardless of their original column names or structure, and interact with an AI agent to analyze customer feedback, sentiment, topics, ratings, statistics and trends.
 
 The application is being developed as a professional Data & AI portfolio project.
+
+A fundamental requirement is that CSV files may have unknown and variable structures. The only mandatory information is the review text. All other fields are optional.
 
 ## 2. Current architecture
 
@@ -26,24 +28,31 @@ Streamlit → FastAPI → PostgreSQL
 
 The services communicate through the Docker Compose internal network.
 
-The backend will own the business logic, data processing and AI agent. The LLM will not access PostgreSQL directly.
+The backend owns business logic, data processing, database access and the AI agent.
+
+The LLM will not access PostgreSQL directly. It will interact with controlled analytical tools.
 
 ## 3. Technology stack
 
-| Component | Technology |
-|---|---|
-| Language | Python 3.12 |
-| API | FastAPI |
-| Data validation | Pydantic |
-| Data processing | Pandas |
-| ORM | SQLAlchemy 2.x (planned) |
-| Database | PostgreSQL 17 |
-| AI orchestration | LangChain / LangGraph (planned) |
-| Frontend | Streamlit |
-| Containers | Docker |
-| Orchestration | Docker Compose |
-| Testing | Pytest (planned) |
-| IDE | Visual Studio Code |
+| Component | Technology | Status |
+|---|---|---|
+| Language | Python 3.12 | Implemented |
+| API | FastAPI | Implemented |
+| Data validation | Pydantic | Installed |
+| Data processing | Pandas | Installed |
+| ORM | SQLAlchemy 2.x | Implemented |
+| Database | PostgreSQL 17 | Implemented |
+| Database driver | Psycopg 3 | Implemented |
+| Configuration | Pydantic Settings | Implemented |
+| Database migrations | Alembic | Implemented |
+| AI orchestration | LangChain / LangGraph | Planned |
+| Frontend | Streamlit | Initial implementation |
+| Containers | Docker | Implemented |
+| Orchestration | Docker Compose | Implemented |
+| Testing | Pytest | Planned |
+| IDE | Visual Studio Code | In use |
+
+An external LLM API will be used rather than a large locally hosted model.
 
 ## 4. Completed work
 
@@ -59,12 +68,36 @@ The backend will own the business logic, data processing and AI agent. The LLM w
 
 ### Backend
 
-- [x] FastAPI installed.
-- [x] Initial FastAPI application created.
+- [x] FastAPI application created.
 - [x] Health endpoint implemented: `GET /health`.
+- [x] Database health endpoint implemented: `GET /health/db`.
 - [x] Swagger documentation available at `/docs`.
-- [x] API tested locally.
 - [x] API tested inside Docker.
+- [x] PostgreSQL connectivity verified through SQLAlchemy.
+- [x] Database configuration implemented using Pydantic Settings.
+- [x] SQLAlchemy engine and session management implemented.
+
+### Database
+
+- [x] PostgreSQL 17 configured in Docker Compose.
+- [x] SQLAlchemy declarative base implemented.
+- [x] `Dataset` model implemented.
+- [x] `Review` model implemented.
+- [x] UUID primary keys configured.
+- [x] JSONB metadata and original data fields configured.
+- [x] Optional review metadata fields configured.
+- [x] Dataset-review relationship implemented.
+- [x] Foreign key with `ON DELETE CASCADE` configured.
+- [x] Alembic installed and initialized.
+- [x] Alembic connected to application settings and model metadata.
+- [x] Initial migration generated and reviewed.
+- [x] Initial migration applied successfully.
+- [x] Physical database tables verified in PostgreSQL.
+- [x] Alembic current revision verified.
+
+Current migration:
+
+`fdffa08233c4_create_datasets_and_reviews`
 
 ### Frontend
 
@@ -76,19 +109,65 @@ The backend will own the business logic, data processing and AI agent. The LLM w
 ### Docker infrastructure
 
 - [x] Dockerfile created and tested.
-- [x] Docker image `reviewops-ai:v1` built and executed.
-- [x] Docker image `reviewops-ai:v2` built and API tested.
-- [x] Docker image `reviewops-ai:v3` built with Streamlit.
-- [x] `docker-compose.yml` created.
-- [x] PostgreSQL 17 service configured.
+- [x] Docker Compose configured.
+- [x] PostgreSQL persistent volume configured.
 - [x] PostgreSQL healthcheck configured.
-- [x] Persistent PostgreSQL volume configured.
 - [x] API, frontend and database services started successfully.
-- [x] All three services verified with `docker compose ps`.
-- [x] FastAPI health endpoint verified through Docker Compose.
+- [x] Services verified using `docker compose ps`.
+- [x] FastAPI health endpoint verified.
+- [x] Database health endpoint verified.
 - [x] Streamlit and Swagger UI verified through browser.
 
-## 5. Current Docker services
+## 5. Current database design
+
+Two principal tables have been created and verified.
+
+### Dataset
+
+Stores uploaded dataset metadata and ingestion information.
+
+Fields:
+
+- `id`: UUID primary key.
+- `filename`: Original filename.
+- `file_hash`: File hash.
+- `status`: Processing status.
+- `row_count`: Total records.
+- `valid_row_count`: Valid records.
+- `invalid_row_count`: Invalid records.
+- `original_columns`: Original CSV columns (JSONB).
+- `column_mapping`: Original-to-normalized mapping (JSONB).
+- `column_profile`: Column profiling information (JSONB).
+- `capabilities`: Available analytical capabilities (JSONB).
+- `csv_metadata`: CSV inspection metadata (JSONB).
+- `created_at`: Creation timestamp.
+
+### Review
+
+Stores normalized review records.
+
+Fields:
+
+- `id`: UUID primary key.
+- `dataset_id`: Foreign key to `datasets.id`.
+- `review_text`: Mandatory review text.
+- `rating`: Optional numeric rating.
+- `review_date`: Optional review date.
+- `product`: Optional product.
+- `user_id`: Optional user identifier.
+- `country`: Optional country.
+- `source`: Optional source.
+- `raw_data`: Original row data (JSONB).
+- `source_row`: Original record position.
+- `created_at`: Creation timestamp.
+
+The relationship between datasets and reviews uses `ON DELETE CASCADE`.
+
+The database schema supports optional metadata and preservation of unknown CSV attributes through JSONB.
+
+The original CSV file itself still needs to be implemented in persistent file storage.
+
+## 6. Current Docker services
 
 | Service | Container port | Host port | Status |
 |---|---:|---:|---|
@@ -96,7 +175,7 @@ The backend will own the business logic, data processing and AI agent. The LLM w
 | API | 8000 | 8000 | Verified |
 | PostgreSQL | 5432 | 5432 | Healthy |
 
-Start the application:
+Start services:
 
 ```powershell
 docker compose up --build -d
@@ -108,6 +187,12 @@ Check service status:
 docker compose ps
 ```
 
+View logs:
+
+```powershell
+docker compose logs -f
+```
+
 Stop services:
 
 ```powershell
@@ -116,49 +201,95 @@ docker compose down
 
 The PostgreSQL data volume is persistent and is not removed by `docker compose down`.
 
-## 6. Current limitations
+## 7. Database migration commands
+
+Generate a migration:
+
+```powershell
+alembic revision --autogenerate -m "migration description"
+```
+
+Apply migrations:
+
+```powershell
+alembic upgrade head
+```
+
+Check current revision:
+
+```powershell
+alembic current
+```
+
+View migration history:
+
+```powershell
+alembic history
+```
+
+The first migration has been successfully applied and verified.
+
+## 8. Current limitations and pending functionality
 
 The following functionality has not yet been implemented:
 
-- [ ] SQLAlchemy database integration.
-- [ ] Database connection from FastAPI.
-- [ ] Database models and migrations.
 - [ ] CSV upload endpoint.
-- [ ] CSV encoding and delimiter detection.
-- [ ] CSV profiling and column detection.
-- [ ] Manual column mapping.
+- [ ] Original CSV file storage in a persistent volume.
+- [ ] Encoding detection.
+- [ ] Delimiter detection.
+- [ ] Header detection.
+- [ ] CSV profiling and column type detection.
+- [ ] Automatic review text identification.
+- [ ] Automatic optional column mapping.
+- [ ] Manual column mapping correction.
 - [ ] Data validation and normalization.
-- [ ] Review persistence in PostgreSQL.
+- [ ] Handling of empty rows, nulls and duplicates.
+- [ ] Review persistence through the import pipeline.
+- [ ] Dataset ingestion status management.
+- [ ] Analytical capability detection.
 - [ ] LangGraph agent and analytical tools.
 - [ ] LLM integration.
 - [ ] Frontend-to-backend integration.
 - [ ] Automated tests.
 
-The current frontend is only an initial placeholder interface.
+The current frontend remains a placeholder interface.
 
-The API and PostgreSQL containers are running, but an actual database connection has not yet been implemented or verified.
+The database schema exists, but the CSV ingestion pipeline has not yet been implemented.
 
-## 7. Next milestone — Day 2
+## 9. Next milestone — CSV ingestion
 
-Backend and database foundation.
+The next development phase will focus on designing and implementing a robust CSV ingestion pipeline.
 
-Planned tasks:
+The pipeline must support unknown CSV structures without assuming fixed column names, column order, number of columns or data types.
 
-1. Review and finalize project dependencies.
-2. Configure environment variables and database settings.
-3. Integrate SQLAlchemy 2.x with PostgreSQL.
-4. Implement database connection management.
-5. Create initial database models.
-6. Verify database connectivity through FastAPI.
-7. Begin CSV ingestion architecture.
+Only the review text is mandatory. Optional fields must be detected and mapped when available.
 
-## 8. Development principles
+Planned stages:
+
+1. File upload and persistent storage.
+2. File hash calculation and duplicate file detection.
+3. Encoding and delimiter detection.
+4. Header inspection.
+5. Column profiling and type detection.
+6. Review text identification.
+7. Automatic optional field mapping.
+8. Manual mapping correction.
+9. Validation and normalization.
+10. Persistence in PostgreSQL.
+11. Dataset capability detection.
+12. Import summary and error reporting.
+
+Original data and row-level traceability must be preserved.
+
+## 10. Development principles
 
 - Build incrementally and verify each task.
-- Keep the architecture simple and maintainable.
-- Use Python/SQL for deterministic calculations.
+- Keep architecture simple and maintainable.
+- Support CSV files with unknown structures.
+- Never assume optional fields exist.
+- Preserve original CSV data and traceability.
+- Never invent missing dates, ratings, products or trends.
+- Use Python and SQL for deterministic calculations.
 - Use the LLM for interpretation and natural-language responses.
 - Never allow the LLM to execute arbitrary SQL.
-- Preserve original CSV data and traceability.
-- Do not invent missing review metadata.
 - Prioritize a functional, demonstrable MVP over unnecessary complexity.
