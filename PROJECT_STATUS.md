@@ -1,79 +1,164 @@
-
 # ReviewOps AI — Project Status
 
-## Current status
+**Last updated:** 2026-11-23  
+**Current phase:** Day 1 — Environment and Docker infrastructure  
+**Overall status:** Day 1 infrastructure completed and verified
 
-**Development day:** 1  
-**Overall status:** In progress  
-**Current phase:** Project setup and foundation
+## 1. Project objective
 
-## Completed and verified
+ReviewOps AI is an AI-powered customer review analysis application.
 
-- [x] Created project repository.
-- [x] Initialized Git with `main` branch.
-- [x] Created initial `.gitignore`.
-- [x] Created `.env.example` and local `.env`.
-- [x] Created initial project folder structure.
-- [x] Created Python virtual environment using Python 3.12.5.
-- [x] Verified Docker Engine and Docker Compose.
-- [x] Built a basic Docker image successfully.
-- [x] Ran a test container successfully.
-- [x] Installed FastAPI and Uvicorn.
-- [x] Created initial FastAPI application.
-- [x] Verified `/health` returns HTTP 200.
-- [x] Verified `/docs` and `/openapi.json`.
-- [x] Created `requirements.txt`.
-- [x] Installed dependencies from `requirements.txt`.
+Users will be able to upload CSV files containing customer reviews and interact with an AI agent to analyze customer feedback, sentiment, topics, ratings, statistics and trends.
 
-## Current project structure
+The application is being developed as a professional Data & AI portfolio project.
 
-```text
-ReviewOpsAI/
-├── backend/
-│   └── app/
-│       ├── __init__.py
-│       └── main.py
-├── data/
-│   └── .gitkeep
-├── frontend/
-├── tests/
-├── .env
-├── .env.example
-├── .gitignore
-├── app.py
-├── Dockerfile
-├── README.md
-└── requirements.txt
+## 2. Current architecture
+
+The application uses three Docker Compose services:
+
+- **Frontend:** Streamlit
+- **Backend:** FastAPI
+- **Database:** PostgreSQL 17
+
+Architecture:
+
+Streamlit → FastAPI → PostgreSQL
+
+The services communicate through the Docker Compose internal network.
+
+The backend will own the business logic, data processing and AI agent. The LLM will not access PostgreSQL directly.
+
+## 3. Technology stack
+
+| Component | Technology |
+|---|---|
+| Language | Python 3.12 |
+| API | FastAPI |
+| Data validation | Pydantic |
+| Data processing | Pandas |
+| ORM | SQLAlchemy 2.x (planned) |
+| Database | PostgreSQL 17 |
+| AI orchestration | LangChain / LangGraph (planned) |
+| Frontend | Streamlit |
+| Containers | Docker |
+| Orchestration | Docker Compose |
+| Testing | Pytest (planned) |
+| IDE | Visual Studio Code |
+
+## 4. Completed work
+
+### Environment and repository
+
+- [x] Python 3.12.5 installed and verified.
+- [x] Python virtual environment created.
+- [x] Git repository initialized with `main` branch.
+- [x] `.gitignore` configured.
+- [x] `.env.example` created.
+- [x] Project structure initialized.
+- [x] Initial Git commits created.
+
+### Backend
+
+- [x] FastAPI installed.
+- [x] Initial FastAPI application created.
+- [x] Health endpoint implemented: `GET /health`.
+- [x] Swagger documentation available at `/docs`.
+- [x] API tested locally.
+- [x] API tested inside Docker.
+
+### Frontend
+
+- [x] Streamlit installed.
+- [x] Initial Streamlit application created.
+- [x] Frontend tested inside Docker.
+- [x] Frontend accessible at `http://localhost:8501`.
+
+### Docker infrastructure
+
+- [x] Dockerfile created and tested.
+- [x] Docker image `reviewops-ai:v1` built and executed.
+- [x] Docker image `reviewops-ai:v2` built and API tested.
+- [x] Docker image `reviewops-ai:v3` built with Streamlit.
+- [x] `docker-compose.yml` created.
+- [x] PostgreSQL 17 service configured.
+- [x] PostgreSQL healthcheck configured.
+- [x] Persistent PostgreSQL volume configured.
+- [x] API, frontend and database services started successfully.
+- [x] All three services verified with `docker compose ps`.
+- [x] FastAPI health endpoint verified through Docker Compose.
+- [x] Streamlit and Swagger UI verified through browser.
+
+## 5. Current Docker services
+
+| Service | Container port | Host port | Status |
+|---|---:|---:|---|
+| Frontend | 8501 | 8501 | Verified |
+| API | 8000 | 8000 | Verified |
+| PostgreSQL | 5432 | 5432 | Healthy |
+
+Start the application:
+
+```powershell
+docker compose up --build -d
 ```
 
-## Technical decisions
+Check service status:
 
-- Python 3.12.
-- Pandas for initial data processing.
-- FastAPI for the backend.
-- PostgreSQL as the database.
-- SQLAlchemy 2.x for database access.
-- LangGraph for agent orchestration.
-- Streamlit for the frontend.
-- Docker Compose for local infrastructure.
-- External LLM API instead of running a large local model.
-- One agent with controlled tools, not a multi-agent architecture.
+```powershell
+docker compose ps
+```
 
-## Pending
+Stop services:
 
-- [ ] Complete project documentation.
-- [ ] Define the final application Docker configuration.
-- [ ] Create Docker Compose services for API, frontend and database.
-- [ ] Configure PostgreSQL and SQLAlchemy.
-- [ ] Implement CSV inspection and profiling.
-- [ ] Implement column mapping and data normalization.
-- [ ] Implement the LangGraph agent and analytical tools.
-- [ ] Build the Streamlit interface.
-- [ ] Add tests and integration checks.
-- [ ] Prepare final README and portfolio materials.
+```powershell
+docker compose down
+```
 
-## Next task
+The PostgreSQL data volume is persistent and is not removed by `docker compose down`.
 
-Complete the initial project documentation and verify the files are present in the repository.
+## 6. Current limitations
 
-After that, review the project setup and prepare the first reproducible multi-container Docker environment.
+The following functionality has not yet been implemented:
+
+- [ ] SQLAlchemy database integration.
+- [ ] Database connection from FastAPI.
+- [ ] Database models and migrations.
+- [ ] CSV upload endpoint.
+- [ ] CSV encoding and delimiter detection.
+- [ ] CSV profiling and column detection.
+- [ ] Manual column mapping.
+- [ ] Data validation and normalization.
+- [ ] Review persistence in PostgreSQL.
+- [ ] LangGraph agent and analytical tools.
+- [ ] LLM integration.
+- [ ] Frontend-to-backend integration.
+- [ ] Automated tests.
+
+The current frontend is only an initial placeholder interface.
+
+The API and PostgreSQL containers are running, but an actual database connection has not yet been implemented or verified.
+
+## 7. Next milestone — Day 2
+
+Backend and database foundation.
+
+Planned tasks:
+
+1. Review and finalize project dependencies.
+2. Configure environment variables and database settings.
+3. Integrate SQLAlchemy 2.x with PostgreSQL.
+4. Implement database connection management.
+5. Create initial database models.
+6. Verify database connectivity through FastAPI.
+7. Begin CSV ingestion architecture.
+
+## 8. Development principles
+
+- Build incrementally and verify each task.
+- Keep the architecture simple and maintainable.
+- Use Python/SQL for deterministic calculations.
+- Use the LLM for interpretation and natural-language responses.
+- Never allow the LLM to execute arbitrary SQL.
+- Preserve original CSV data and traceability.
+- Do not invent missing review metadata.
+- Prioritize a functional, demonstrable MVP over unnecessary complexity.
