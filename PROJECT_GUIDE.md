@@ -138,11 +138,20 @@ The intended ingestion workflow will follow these stages:
 15. Analytical capability detection.
 16. Import summary and error reporting.
 
-The inspection, profiling, role detection, mapping, normalization and validation components have initial implementations.
+The inspection, loading, profiling, role detection, mapping, normalization and validation components have initial implementations.
 
-They are not yet orchestrated by a complete ingestion pipeline.
+They are orchestrated by a service-level pipeline in:
 
-The next implementation step is to define the pipeline boundaries and integrate the existing components incrementally.
+`backend/app/services/ingestion/pipeline.py`
+
+The pipeline separates ingestion into two stages:
+
+1. `prepare_ingestion(file_path)`: inspects and loads the CSV, profiles columns, detects semantic roles, proposes an automatic mapping and generates a positional preview.
+2. `confirm_ingestion(preview, manual_corrections)`: applies the confirmed mapping, normalizes records and validates them.
+
+Manual corrections can override automatic assignments. The mandatory `review_text` role must be assigned before confirmation.
+
+The current pipeline retains the original Pandas DataFrame in memory between preparation and confirmation. This implementation is not yet suitable for independent HTTP requests without an additional state-storage mechanism.
 
 ### 5.3 Optional fields
 
@@ -503,6 +512,8 @@ The following components have been implemented under:
 - `mapper.py`: Automatic column mapping, conflict detection, manual corrections and mapping validation.
 - `normalizer.py`: Conversion into a common internal DataFrame structure, preservation of original row values and source record positions.
 - `validator.py`: Mandatory review text validation, optional rating and date validation, valid/invalid classification, warnings, errors and validation summaries.
+- `loader.py`: Loads CSV files using inspection metadata, preserving original column names, duplicate columns, leading zeros and literal `NA` values.
+- `pipeline.py`: Orchestrates preparation, automatic mapping, manual corrections, normalization and validation.
 
 Verified ingestion component scenarios include:
 
@@ -528,31 +539,37 @@ Pytest 9.2.0 is installed.
 
 The ingestion test suite currently contains:
 
-- Five automated normalizer tests.
-- Fourteen automated validator tests.
+- Fourteen loader tests.
+- Five normalizer mapping validation tests.
+- Fourteen validator tests.
+- Ten pipeline tests.
 
 Latest verified command:
 
 ```powershell
 python -m pytest tests/ingestion/ -v
 ```
-
 Latest result:
+43 passed in 1.47s
 
-```text
-19 passed in 1.30s
-```
+All 43 ingestion tests passed.
 
-The normalizer and validator have automated pytest coverage. The other ingestion components have been tested individually but do not yet have equivalent automated test coverage.
+CSV inspection and semantic role detection still need broader dedicated automated test coverage.
 
+Sustituye la lista de limitaciones por:
+
+Sustituye la lista de limitaciones por:
+
+```markdown
 Important limitations:
 
 - Header and encoding detection remain heuristic.
 - Content-based role detection is heuristic and its confidence scores are not statistically calibrated.
 - Rating validation currently assumes a 1–5 scale.
 - Date parsing may be ambiguous for some input formats.
-- The components have not yet been integrated into a complete ingestion workflow.
-- Data persistence through the ingestion pipeline is still pending.
+- The ingestion pipeline currently retains its DataFrame in memory between preparation and confirmation.
+- The pipeline is not yet exposed through a complete HTTP workflow.
+- PostgreSQL persistence through the ingestion pipeline is pending.
 
 ### Not yet implemented
 
@@ -578,42 +595,37 @@ The CSV ingestion components are implemented and the normalizer and validator ha
 
 ## 13. Immediate next development phase
 
-**Day 2 — Integrate the CSV ingestion pipeline**
+**Day 2 — Integrate CSV ingestion with the API and database**
 
-The next task is to design and implement the orchestration of the existing ingestion components.
+The service-level CSV ingestion pipeline has been implemented and tested.
 
-The initial pipeline must coordinate:
+The next development phase will expose this functionality through FastAPI and integrate it with PostgreSQL.
 
-1. CSV inspection.
-2. Column profiling.
-3. Semantic role detection.
-4. Automatic column mapping.
-5. Manual mapping correction.
-6. Normalization.
-7. Validation.
+The first architectural decision is how to preserve ingestion state between the preparation and confirmation requests.
 
-The workflow must distinguish between the mapping preview stage and the confirmed import stage.
+The current pipeline keeps a Pandas DataFrame in memory. This cannot simply be returned as JSON or assumed to survive between independent HTTP requests.
 
-The system must not silently accept uncertain mappings. The user must be able to review and correct the proposed mapping before normalization and validation are executed as a confirmed import.
-
-The pipeline must preserve:
+The API integration must preserve:
 
 - Original CSV values.
 - Original column positions.
 - `raw_data`.
 - `source_row`.
 - Inspection metadata.
-- Mapping information.
+- Column profiles.
+- Automatic and manually corrected mappings.
 - Validation errors and warnings.
 
-After pipeline orchestration, the next milestones are:
+After defining the state-storage mechanism, the next milestones are:
 
-1. Implement persistent CSV file storage.
-2. Implement file hashing and duplicate file detection.
-3. Implement the CSV upload endpoint.
-4. Persist datasets and valid reviews in PostgreSQL.
-5. Detect available analytical capabilities.
-6. Generate import summaries and error reports.
-7. Expand automated test coverage to the complete ingestion workflow.
+1. Design the HTTP preparation and confirmation workflow.
+2. Implement temporary or persistent storage for prepared ingestion data.
+3. Implement CSV upload and file storage.
+4. Implement file hashing and duplicate file detection.
+5. Expose the ingestion preparation and confirmation endpoints.
+6. Persist datasets and valid reviews in PostgreSQL.
+7. Detect available analytical capabilities.
+8. Generate import summaries and error reports.
+9. Expand automated test coverage for the complete API workflow.
 
 Implementation must remain incremental, with each component tested before moving to the next stage.

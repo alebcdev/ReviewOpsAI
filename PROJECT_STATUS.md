@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-11-24
 **Current phase:** Day 2 — Backend, database and CSV ingestion foundation
-**Overall status:** Initial backend and database foundation implemented and verified. Six CSV ingestion components implemented. Automated ingestion component tests passing. Complete pipeline integration and persistence pending.
+**Overall status:** Initial backend and database foundation implemented and verified. Eight CSV ingestion components implemented, including the complete in-memory ingestion pipeline. All 43 ingestion tests passing. API integration and PostgreSQL persistence pending.
 
 ## 1. Project objective
 
@@ -120,7 +120,7 @@ Current migration:
 
 ### CSV ingestion foundation
 
-Six ingestion components have been implemented under `backend/app/services/ingestion/`.
+Eight ingestion components have been implemented under `backend/app/services/ingestion/`.
 
 #### CSV inspection — `inspector.py`
 
@@ -234,13 +234,45 @@ The current MVP rating validation rule accepts values between 1 and 5. This is a
 
 Date parsing uses Pandas and may interpret ambiguous date formats heuristically. More explicit date-format handling can be considered when integrating the ingestion workflow.
 
-#### Automated ingestion component tests
+#### CSV loader — `loader.py`
+
+- [x] CSV loading based on inspection metadata.
+- [x] Detected encoding and delimiter applied.
+- [x] Files with and without headers supported.
+- [x] Original column names restored.
+- [x] Duplicate column names preserved.
+- [x] Leading zeros preserved by loading values as objects.
+- [x] Literal `NA` values preserved.
+- [x] Empty CSV files handled.
+- [x] Invalid metadata rejected.
+- [x] Column count consistency checked.
+- [x] Fourteen automated pytest cases implemented.
+
+#### Ingestion pipeline — `pipeline.py`
+
+- [x] Inspection, loading, profiling, role detection and mapping orchestrated.
+- [x] Automatic mapping generated.
+- [x] Positional preview generated.
+- [x] Duplicate column names preserved in the preview.
+- [x] Manual mapping corrections supported.
+- [x] Normalization and validation executed after mapping confirmation.
+- [x] Original DataFrame preserved without modification.
+- [x] Valid and invalid records returned with a validation summary.
+- [x] Ten automated pytest cases implemented.
+
+The pipeline currently keeps the DataFrame in memory between preparation and confirmation. This is suitable for the current service-level implementation but is not yet a persistent workflow across independent HTTP requests.
+
+#### Automated ingestion tests
 
 - [x] Pytest 9.2.0 installed.
-- [x] Normalizer tests integrated into pytest.
-- [x] Validator tests implemented with pytest.
-- [x] Parameterized tests used for invalid mappings and invalid ratings.
-- [x] Complete ingestion component test suite executed successfully.
+- [x] Loader tests implemented.
+- [x] Normalizer mapping validation tests implemented.
+- [x] Validator tests implemented.
+- [x] Complete pipeline tests implemented.
+- [x] Parameterized tests used for invalid mappings and ratings.
+- [x] Manual and automatic mapping tested.
+- [x] Original data preservation tested.
+- [x] Full ingestion test suite executed successfully.
 
 Latest verified command:
 
@@ -248,17 +280,17 @@ Latest verified command:
 
 Latest result:
 
-**19 passed in 1.30s**
+**43 passed in 1.47s**
 
 Test distribution:
 
 | Component | Tests | Result |
 |---|---:|---|
-| Normalizer | 5 | Passed |
+| Loader | 14 | Passed |
+| Normalizer mapping checks | 5 | Passed |
 | Validator | 14 | Passed |
-| Total | 19 | Passed |
-
-These tests cover the normalizer and validator. The other ingestion components have been tested individually, but do not yet have an equivalent automated pytest suite.
+| Pipeline | 10 | Passed |
+| Total | 43 | Passed |
 
 ## 5. Current database design
 
@@ -378,7 +410,6 @@ The following functionality has not yet been implemented or fully integrated:
 - [ ] Complete CSV upload endpoint.
 - [ ] Original CSV file storage in a persistent volume.
 - [ ] File hash calculation and duplicate file detection.
-- [ ] Complete ingestion pipeline integration.
 - [ ] Explicit user confirmation workflow for uncertain encoding, delimiter and header detection.
 - [ ] Integration of inspection, profiling, detection, mapping, normalization and validation.
 - [ ] Duplicate review detection and handling.
@@ -386,14 +417,16 @@ The following functionality has not yet been implemented or fully integrated:
 - [ ] Dataset ingestion status management.
 - [ ] Dataset capability detection.
 - [ ] Import summary and error reporting.
-- [ ] Broader automated pytest coverage for the remaining ingestion components and complete pipeline.
+- [ ] HTTP integration of the ingestion preparation and confirmation stages.
+- [ ] Temporary or persistent storage to maintain prepared datasets between HTTP requests.
+- [ ] Broader automated coverage for CSV inspection and semantic role detection.
 - [ ] LangGraph agent and analytical tools.
 - [ ] LLM integration.
 - [ ] Frontend-to-backend integration.
 
 The current frontend remains a placeholder interface.
 
-The ingestion components have been implemented and tested individually, but the complete end-to-end CSV ingestion workflow is not yet available.
+The eight ingestion components are implemented and orchestrated by a service-level pipeline. The complete end-to-end workflow is not yet available through the API, and PostgreSQL persistence has not been integrated into the pipeline.
 
 ## 9. Next milestone — Complete CSV ingestion
 
@@ -415,12 +448,19 @@ Current implementation progress:
 8. Manual mapping correction — Basic implementation completed.
 9. Data normalization — Implemented and covered by automated tests.
 10. Data validation — Implemented and covered by automated tests.
-11. Pipeline orchestration — Pending.
+11. Pipeline orchestration — Implemented and covered by automated tests.
 12. Persistence in PostgreSQL — Pending.
 13. Dataset capability detection — Pending.
 14. Import summary and error reporting — Pending.
 
 Original data and row-level traceability must be preserved.
+
+The service-level pipeline exposes two stages:
+
+- `prepare_ingestion()`: inspects, loads and profiles the CSV, detects semantic roles, proposes a mapping and generates a preview.
+- `confirm_ingestion()`: applies automatic or manually corrected mappings, normalizes the records and validates them.
+
+The current implementation retains the Pandas DataFrame in memory between these stages. An HTTP-compatible mechanism for preserving this state must be designed before exposing the workflow through separate API requests.
 
 ## 10. Development principles
 
