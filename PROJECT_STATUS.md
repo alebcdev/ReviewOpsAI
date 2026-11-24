@@ -1,8 +1,8 @@
 # ReviewOps AI — Project Status
 
-**Last updated:** 2026-11-23  
-**Current phase:** Day 2 — Backend and database foundation
-**Overall status:** Initial backend and database foundation implemented and verified. CSV ingestion pending.
+**Last updated:** 2026-11-24
+**Current phase:** Day 2 — Backend, database and CSV ingestion foundation
+**Overall status:** Initial backend and database foundation implemented and verified. First five CSV ingestion components implemented and individually tested. Data validation, persistence and complete pipeline integration pending.
 
 ## 1. Project objective
 
@@ -39,7 +39,7 @@ The LLM will not access PostgreSQL directly. It will interact with controlled an
 | Language | Python 3.12 | Implemented |
 | API | FastAPI | Implemented |
 | Data validation | Pydantic | Installed |
-| Data processing | Pandas | Installed |
+| Data processing | Pandas | Implemented |
 | ORM | SQLAlchemy 2.x | Implemented |
 | Database | PostgreSQL 17 | Implemented |
 | Database driver | Psycopg 3 | Implemented |
@@ -117,6 +117,100 @@ Current migration:
 - [x] FastAPI health endpoint verified.
 - [x] Database health endpoint verified.
 - [x] Streamlit and Swagger UI verified through browser.
+
+### CSV ingestion foundation
+
+The first five components of the CSV ingestion module have been implemented.
+
+#### CSV inspection — `inspector.py`
+
+- [x] Basic file existence and file type checks.
+- [x] Empty file detection.
+- [x] UTF-8 BOM-aware encoding detection.
+- [x] Windows-1252 fallback.
+- [x] Delimiter detection using `csv.Sniffer`.
+- [x] Structural delimiter fallback when Sniffer fails.
+- [x] Ambiguous delimiter detection requiring user confirmation.
+- [x] Header detection using `csv.Sniffer`.
+- [x] Original column names preserved.
+- [x] Column count and data record count calculated.
+- [x] Multiline quoted records supported by the structural fallback.
+- [x] Tested with semicolon, comma, tab and pipe-delimited CSV examples.
+- [x] Tested with files containing headers and without headers.
+
+Header and encoding detection remain heuristic and may require user confirmation.
+
+#### Column profiling — `profiler.py`
+
+- [x] Per-column profiling implemented.
+- [x] Original Pandas dtype preserved in profiling metadata.
+- [x] Semantic text and numeric type inference implemented.
+- [x] Numeric strings conservatively identified.
+- [x] Null count and null percentage calculated.
+- [x] Unique value count calculated.
+- [x] Sample values extracted.
+- [x] Average text length calculated.
+- [x] Numeric minimum, maximum, mean and median calculated.
+- [x] Duplicate column names handled by positional indexing.
+- [x] Original DataFrame is not modified.
+
+#### Column role detection — `role_detector.py`
+
+- [x] Column name normalization implemented.
+- [x] Multilingual role synonyms implemented.
+- [x] Review text identification using column names.
+- [x] Review text identification using content heuristics.
+- [x] Confidence scores and confidence levels implemented.
+- [x] Detection method and explanation recorded.
+- [x] Conflicting role suggestions identified.
+- [x] Duplicate column names handled by column position.
+- [x] Tests performed with long reviews, short reviews, numeric values and product names.
+
+Content-based detection is heuristic and its confidence scores are not statistically calibrated.
+
+#### Column mapping — `mapper.py`
+
+- [x] Supported semantic roles defined.
+- [x] Automatic mapping generated from role detections.
+- [x] Conflicting automatic assignments are not accepted.
+- [x] Manual mapping corrections implemented.
+- [x] Unknown roles rejected.
+- [x] Invalid column positions rejected.
+- [x] Duplicate role assignments rejected.
+- [x] Mandatory `review_text` assignment enforced.
+- [x] Mapping metadata and assignment details generated.
+- [x] Manual conflict resolution tested.
+
+Supported roles:
+
+- `review_text`
+- `rating`
+- `product`
+- `review_date`
+- `user_id`
+- `country`
+- `source`
+
+Only `review_text` is mandatory.
+
+#### Data normalization — `normalizer.py`
+
+- [x] Normalized DataFrame structure implemented.
+- [x] Mapping based on column positions rather than column names.
+- [x] Duplicate original column names supported.
+- [x] Empty original column names supported.
+- [x] Optional fields represented as `None` when not mapped.
+- [x] Original row values preserved in `raw_data`.
+- [x] Original columns preserved using positional JSON keys.
+- [x] Missing values converted to Python `None` for JSON compatibility.
+- [x] `source_row` assigned using a 1-based data record ordinal.
+- [x] Original DataFrame is not modified.
+- [x] Invalid mappings rejected.
+- [x] Manual tests performed for normal and edge cases.
+
+The normalized structure contains all supported semantic roles, `raw_data` and `source_row`.
+
+The normalizer does not perform data cleaning, type correction or record rejection. These responsibilities belong to the validation stage.
 
 ## 5. Current database design
 
@@ -231,53 +325,53 @@ The first migration has been successfully applied and verified.
 
 ## 8. Current limitations and pending functionality
 
-The following functionality has not yet been implemented:
+The following functionality has not yet been implemented or fully integrated:
 
-- [ ] CSV upload endpoint.
+- [ ] Complete CSV upload endpoint.
 - [ ] Original CSV file storage in a persistent volume.
-- [ ] Encoding detection.
-- [ ] Delimiter detection.
-- [ ] Header detection.
-- [ ] CSV profiling and column type detection.
-- [ ] Automatic review text identification.
-- [ ] Automatic optional column mapping.
-- [ ] Manual column mapping correction.
-- [ ] Data validation and normalization.
-- [ ] Handling of empty rows, nulls and duplicates.
+- [ ] Complete ingestion pipeline integration.
+- [ ] Explicit user confirmation workflow for uncertain encoding, delimiter and header detection.
+- [ ] Comprehensive validation of review records.
+- [ ] Empty review text handling and invalid record classification.
+- [ ] Rating range and type validation.
+- [ ] Date parsing and invalid date handling.
+- [ ] Duplicate review detection and handling.
 - [ ] Review persistence through the import pipeline.
 - [ ] Dataset ingestion status management.
-- [ ] Analytical capability detection.
+- [ ] Dataset capability detection.
+- [ ] Import summary and error reporting.
+- [ ] Automated Pytest suite and regression tests.
 - [ ] LangGraph agent and analytical tools.
 - [ ] LLM integration.
 - [ ] Frontend-to-backend integration.
-- [ ] Automated tests.
 
 The current frontend remains a placeholder interface.
 
-The database schema exists, but the CSV ingestion pipeline has not yet been implemented.
+The ingestion components have been implemented and tested individually, but the complete end-to-end CSV ingestion workflow is not yet available.
 
-## 9. Next milestone — CSV ingestion
+## 9. Next milestone — Complete CSV ingestion
 
-The next development phase will focus on designing and implementing a robust CSV ingestion pipeline.
+The next development phase will focus on completing and integrating the CSV ingestion pipeline.
 
 The pipeline must support unknown CSV structures without assuming fixed column names, column order, number of columns or data types.
 
 Only the review text is mandatory. Optional fields must be detected and mapped when available.
 
-Planned stages:
+Current implementation progress:
 
-1. File upload and persistent storage.
-2. File hash calculation and duplicate file detection.
-3. Encoding and delimiter detection.
-4. Header inspection.
-5. Column profiling and type detection.
-6. Review text identification.
-7. Automatic optional field mapping.
-8. Manual mapping correction.
-9. Validation and normalization.
-10. Persistence in PostgreSQL.
-11. Dataset capability detection.
-12. Import summary and error reporting.
+1. File upload and persistent storage — Pending.
+2. File hash calculation and duplicate file detection — Pending.
+3. Encoding and delimiter detection — Basic implementation completed.
+4. Header inspection — Basic implementation completed.
+5. Column profiling and type detection — Basic implementation completed.
+6. Review text identification — Basic implementation completed.
+7. Automatic optional field mapping — Basic implementation completed.
+8. Manual mapping correction — Basic implementation completed.
+9. Data normalization — First implementation completed.
+10. Data validation — Pending.
+11. Persistence in PostgreSQL — Pending.
+12. Dataset capability detection — Pending.
+13. Import summary and error reporting — Pending.
 
 Original data and row-level traceability must be preserved.
 
@@ -293,3 +387,5 @@ Original data and row-level traceability must be preserved.
 - Use the LLM for interpretation and natural-language responses.
 - Never allow the LLM to execute arbitrary SQL.
 - Prioritize a functional, demonstrable MVP over unnecessary complexity.
+- Keep normalization separate from validation and persistence.
+- Use column positions to preserve the identity of duplicate or unnamed original columns.

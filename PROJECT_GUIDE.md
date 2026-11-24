@@ -440,9 +440,11 @@ Explicitly excluded from the initial scope:
 
 ## 12. Current implementation status
 
-**Last updated: 2026-11-23**
+**Last updated: 2026-11-24**
 
 ### Completed and verified
+
+#### Environment and infrastructure
 
 - Python environment configured.
 - Git repository initialized.
@@ -457,44 +459,112 @@ Explicitly excluded from the initial scope:
 - SQLAlchemy installed and configured.
 - PostgreSQL connection verified through SQLAlchemy.
 - Pydantic Settings configured.
+
+#### Database foundation
+
 - SQLAlchemy declarative base implemented.
 - Dataset and Review models implemented.
 - Alembic initialized and configured.
 - Initial migration generated and reviewed.
 - Initial migration applied successfully.
 - `datasets` and `reviews` tables verified in PostgreSQL.
-- Foreign key, indexes and JSONB fields verified.
+- Foreign key, JSONB fields and relationships implemented.
 - Alembic current revision verified.
+
+#### CSV ingestion foundation
+
+The following components have been implemented under:
+
+`backend/app/services/ingestion/`
+
+- `inspector.py`: Basic CSV inspection, encoding detection, delimiter detection, header detection and record counting.
+- `profiler.py`: Column profiling, semantic type inference, null statistics, sample values and numeric statistics.
+- `role_detector.py`: Semantic column role detection using column names and content-based heuristics.
+- `mapper.py`: Automatic column mapping, conflict detection, manual corrections and mapping validation.
+- `normalizer.py`: Conversion into a common internal DataFrame structure, preservation of original row values and source record positions.
+
+The five components have been individually tested with representative CSV examples and edge cases.
+
+Verified scenarios include:
+
+- CSV files with different delimiters.
+- UTF-8 and Windows-1252 encoding support.
+- Files with and without headers.
+- Duplicate and unnamed columns.
+- Numeric strings and missing values.
+- Automatic role detection and conflicting suggestions.
+- Manual mapping corrections.
+- Invalid mapping rejection.
+- Normalization without modifying the original DataFrame.
+- Preservation of original values using positional JSON keys.
+
+Important limitations:
+
+- Header and encoding detection remain heuristic.
+- Content-based role detection is heuristic and its confidence scores are not statistically calibrated.
+- The components have not yet been integrated into a complete ingestion workflow.
+- Data validation and PostgreSQL persistence are still pending.
 
 ### Not yet implemented
 
 - CSV upload endpoint.
 - Persistent original CSV file storage.
-- CSV inspection and profiling.
-- Encoding and delimiter detection.
-- Dynamic column mapping.
-- Manual mapping correction.
-- Data validation and normalization.
+- File hash calculation and duplicate file detection.
+- Complete ingestion pipeline orchestration.
+- Explicit user confirmation workflow for uncertain CSV inspection results.
+- Comprehensive review data validation.
+- Empty review text handling and invalid record classification.
+- Rating and date validation.
+- Duplicate review handling.
 - Review persistence through the ingestion pipeline.
-- Dataset analytical capability detection.
+- Dataset ingestion status management.
+- Analytical capability detection.
+- Import summary and error reporting.
+- Automated Pytest suite and regression tests.
 - LangGraph agent.
 - Analytical tools.
 - LLM integration.
 - Full frontend/backend integration.
-- Automated tests.
 
 The current frontend is still a placeholder.
 
-The database schema exists, but the CSV ingestion pipeline has not yet been implemented.
+The CSV ingestion foundation exists, but the complete end-to-end import workflow is not yet available.
 
 ## 13. Immediate next development phase
 
-**Day 2 — CSV ingestion foundation**
+**Day 2 — Complete CSV ingestion foundation**
 
-The next development phase focuses on designing the CSV ingestion pipeline.
+The next task is implementing the data validation component:
 
-The first implementation task should establish how arbitrary CSV files are inspected and profiled before any assumptions are made about their structure.
+`backend/app/services/ingestion/validator.py`
 
-The pipeline must identify the mandatory review text field, detect optional metadata and preserve unknown columns.
+Its responsibilities will include:
 
-Implementation must be incremental and verified at every stage.
+1. Validate mandatory review text.
+2. Identify empty or missing review text.
+3. Validate optional rating values when present.
+4. Parse and validate optional review dates.
+5. Distinguish missing values from invalid values.
+6. Classify valid and invalid records.
+7. Preserve original values and traceability.
+8. Produce structured validation results and error information.
+
+Important design principles:
+
+- Validation must not silently discard original information.
+- Optional fields must never become mandatory.
+- Invalid optional metadata must not automatically invalidate an otherwise usable review unless a specific business rule requires it.
+- Missing information must be distinguished from invalid information.
+- The original CSV data must remain accessible.
+
+After validation, the next milestones are:
+
+1. Integrate inspection, profiling, detection, mapping, normalization and validation.
+2. Implement persistent CSV file storage.
+3. Implement the CSV upload endpoint.
+4. Persist datasets and valid reviews in PostgreSQL.
+5. Detect available analytical capabilities.
+6. Generate import summaries and error reports.
+7. Add automated tests for the ingestion workflow.
+
+Implementation must remain incremental, with each component tested before moving to the next stage.
