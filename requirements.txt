@@ -1,4 +1,3 @@
-
 fastapi[standard]
 streamlit
 pandas
@@ -6,3 +5,4 @@ sqlalchemy
 psycopg[binary]
 pydantic-settings
 alembic
+pytest

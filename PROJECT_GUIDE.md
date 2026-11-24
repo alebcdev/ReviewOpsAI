@@ -48,7 +48,7 @@ The application must never invent missing dates, ratings, products, trends or ot
 | Frontend | Streamlit |
 | Containerization | Docker |
 | Service orchestration | Docker Compose |
-| Testing | Pytest |
+| Testing | Pytest 9.2.0 |
 | IDE | Visual Studio Code |
 
 An external LLM API will be used rather than a large locally hosted model.
@@ -119,7 +119,7 @@ All other fields are optional and must be detected dynamically.
 
 ### 5.2 Import pipeline
 
-The ingestion pipeline will follow these stages:
+The intended ingestion workflow will follow these stages:
 
 1. File upload.
 2. Original file storage.
@@ -137,6 +137,12 @@ The ingestion pipeline will follow these stages:
 14. Persistence in PostgreSQL.
 15. Analytical capability detection.
 16. Import summary and error reporting.
+
+The inspection, profiling, role detection, mapping, normalization and validation components have initial implementations.
+
+They are not yet orchestrated by a complete ingestion pipeline.
+
+The next implementation step is to define the pipeline boundaries and integrate the existing components incrementally.
 
 ### 5.3 Optional fields
 
@@ -170,6 +176,20 @@ The ingestion pipeline must explicitly handle:
 Original values must be preserved to maintain traceability.
 
 The application must distinguish between missing information and invalid information.
+
+The initial validator implements these rules:
+
+- Missing or whitespace-only review text makes a record invalid.
+- Missing optional values are not errors.
+- Invalid optional ratings and dates generate warnings and are normalized to `None`.
+- Invalid optional metadata does not automatically invalidate an otherwise usable review.
+- Original values remain available in `raw_data`.
+- Valid and invalid records are separated in the validation result.
+- Structured validation summaries are generated.
+
+The current MVP rating validation rule accepts values between 1 and 5, including decimals. This is an initial business assumption and may need configuration for other rating scales.
+
+Date parsing currently uses Pandas. Ambiguous date formats may require more explicit handling in a later iteration.
 
 ### 5.5 Analytical capabilities
 
@@ -482,10 +502,9 @@ The following components have been implemented under:
 - `role_detector.py`: Semantic column role detection using column names and content-based heuristics.
 - `mapper.py`: Automatic column mapping, conflict detection, manual corrections and mapping validation.
 - `normalizer.py`: Conversion into a common internal DataFrame structure, preservation of original row values and source record positions.
+- `validator.py`: Mandatory review text validation, optional rating and date validation, valid/invalid classification, warnings, errors and validation summaries.
 
-The five components have been individually tested with representative CSV examples and edge cases.
-
-Verified scenarios include:
+Verified ingestion component scenarios include:
 
 - CSV files with different delimiters.
 - UTF-8 and Windows-1252 encoding support.
@@ -497,13 +516,43 @@ Verified scenarios include:
 - Invalid mapping rejection.
 - Normalization without modifying the original DataFrame.
 - Preservation of original values using positional JSON keys.
+- Missing and invalid review text handling.
+- Optional rating and date validation.
+- Separation of validation errors and warnings.
+- Empty DataFrame validation.
+- Preservation of original data and source row numbers.
+
+#### Automated tests
+
+Pytest 9.2.0 is installed.
+
+The ingestion test suite currently contains:
+
+- Five automated normalizer tests.
+- Fourteen automated validator tests.
+
+Latest verified command:
+
+```powershell
+python -m pytest tests/ingestion/ -v
+```
+
+Latest result:
+
+```text
+19 passed in 1.30s
+```
+
+The normalizer and validator have automated pytest coverage. The other ingestion components have been tested individually but do not yet have equivalent automated test coverage.
 
 Important limitations:
 
 - Header and encoding detection remain heuristic.
 - Content-based role detection is heuristic and its confidence scores are not statistically calibrated.
+- Rating validation currently assumes a 1–5 scale.
+- Date parsing may be ambiguous for some input formats.
 - The components have not yet been integrated into a complete ingestion workflow.
-- Data validation and PostgreSQL persistence are still pending.
+- Data persistence through the ingestion pipeline is still pending.
 
 ### Not yet implemented
 
@@ -512,15 +561,12 @@ Important limitations:
 - File hash calculation and duplicate file detection.
 - Complete ingestion pipeline orchestration.
 - Explicit user confirmation workflow for uncertain CSV inspection results.
-- Comprehensive review data validation.
-- Empty review text handling and invalid record classification.
-- Rating and date validation.
 - Duplicate review handling.
 - Review persistence through the ingestion pipeline.
 - Dataset ingestion status management.
 - Analytical capability detection.
 - Import summary and error reporting.
-- Automated Pytest suite and regression tests.
+- Broader automated test coverage for all ingestion components and the complete pipeline.
 - LangGraph agent.
 - Analytical tools.
 - LLM integration.
@@ -528,43 +574,46 @@ Important limitations:
 
 The current frontend is still a placeholder.
 
-The CSV ingestion foundation exists, but the complete end-to-end import workflow is not yet available.
+The CSV ingestion components are implemented and the normalizer and validator have automated tests, but the complete end-to-end import workflow is not yet available.
 
 ## 13. Immediate next development phase
 
-**Day 2 — Complete CSV ingestion foundation**
+**Day 2 — Integrate the CSV ingestion pipeline**
 
-The next task is implementing the data validation component:
+The next task is to design and implement the orchestration of the existing ingestion components.
 
-`backend/app/services/ingestion/validator.py`
+The initial pipeline must coordinate:
 
-Its responsibilities will include:
+1. CSV inspection.
+2. Column profiling.
+3. Semantic role detection.
+4. Automatic column mapping.
+5. Manual mapping correction.
+6. Normalization.
+7. Validation.
 
-1. Validate mandatory review text.
-2. Identify empty or missing review text.
-3. Validate optional rating values when present.
-4. Parse and validate optional review dates.
-5. Distinguish missing values from invalid values.
-6. Classify valid and invalid records.
-7. Preserve original values and traceability.
-8. Produce structured validation results and error information.
+The workflow must distinguish between the mapping preview stage and the confirmed import stage.
 
-Important design principles:
+The system must not silently accept uncertain mappings. The user must be able to review and correct the proposed mapping before normalization and validation are executed as a confirmed import.
 
-- Validation must not silently discard original information.
-- Optional fields must never become mandatory.
-- Invalid optional metadata must not automatically invalidate an otherwise usable review unless a specific business rule requires it.
-- Missing information must be distinguished from invalid information.
-- The original CSV data must remain accessible.
+The pipeline must preserve:
 
-After validation, the next milestones are:
+- Original CSV values.
+- Original column positions.
+- `raw_data`.
+- `source_row`.
+- Inspection metadata.
+- Mapping information.
+- Validation errors and warnings.
 
-1. Integrate inspection, profiling, detection, mapping, normalization and validation.
-2. Implement persistent CSV file storage.
+After pipeline orchestration, the next milestones are:
+
+1. Implement persistent CSV file storage.
+2. Implement file hashing and duplicate file detection.
 3. Implement the CSV upload endpoint.
 4. Persist datasets and valid reviews in PostgreSQL.
 5. Detect available analytical capabilities.
 6. Generate import summaries and error reports.
-7. Add automated tests for the ingestion workflow.
+7. Expand automated test coverage to the complete ingestion workflow.
 
 Implementation must remain incremental, with each component tested before moving to the next stage.

@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-11-24
 **Current phase:** Day 2 — Backend, database and CSV ingestion foundation
-**Overall status:** Initial backend and database foundation implemented and verified. First five CSV ingestion components implemented and individually tested. Data validation, persistence and complete pipeline integration pending.
+**Overall status:** Initial backend and database foundation implemented and verified. Six CSV ingestion components implemented. Automated ingestion component tests passing. Complete pipeline integration and persistence pending.
 
 ## 1. Project objective
 
@@ -49,7 +49,7 @@ The LLM will not access PostgreSQL directly. It will interact with controlled an
 | Frontend | Streamlit | Initial implementation |
 | Containers | Docker | Implemented |
 | Orchestration | Docker Compose | Implemented |
-| Testing | Pytest | Planned |
+| Testing | Pytest 9.2.0 | Installed and ingestion tests implemented |
 | IDE | Visual Studio Code | In use |
 
 An external LLM API will be used rather than a large locally hosted model.
@@ -120,7 +120,7 @@ Current migration:
 
 ### CSV ingestion foundation
 
-The first five components of the CSV ingestion module have been implemented.
+Six ingestion components have been implemented under `backend/app/services/ingestion/`.
 
 #### CSV inspection — `inspector.py`
 
@@ -206,11 +206,59 @@ Only `review_text` is mandatory.
 - [x] `source_row` assigned using a 1-based data record ordinal.
 - [x] Original DataFrame is not modified.
 - [x] Invalid mappings rejected.
-- [x] Manual tests performed for normal and edge cases.
-
-The normalized structure contains all supported semantic roles, `raw_data` and `source_row`.
+- [x] Five automated pytest cases implemented for invalid mappings.
 
 The normalizer does not perform data cleaning, type correction or record rejection. These responsibilities belong to the validation stage.
+
+#### Data validation — `validator.py`
+
+- [x] Mandatory review text validation implemented.
+- [x] Missing and whitespace-only review text classified as invalid.
+- [x] Review text whitespace normalized.
+- [x] Optional rating validation implemented.
+- [x] Numeric ratings between 1 and 5 accepted, including decimals.
+- [x] Non-numeric, boolean, non-finite and out-of-range ratings generate warnings.
+- [x] Optional review date parsing implemented.
+- [x] Invalid dates generate warnings.
+- [x] Missing optional values are not treated as errors.
+- [x] Invalid optional metadata is set to `None` without invalidating an otherwise usable review.
+- [x] Original values preserved in `raw_data`.
+- [x] `source_row` preserved.
+- [x] Valid and invalid records separated.
+- [x] Structured validation errors and warnings generated.
+- [x] Validation summary generated.
+- [x] Empty DataFrame handling implemented.
+- [x] Original DataFrame is not modified.
+
+The current MVP rating validation rule accepts values between 1 and 5. This is an explicit initial business assumption and may require configuration for datasets using other rating scales.
+
+Date parsing uses Pandas and may interpret ambiguous date formats heuristically. More explicit date-format handling can be considered when integrating the ingestion workflow.
+
+#### Automated ingestion component tests
+
+- [x] Pytest 9.2.0 installed.
+- [x] Normalizer tests integrated into pytest.
+- [x] Validator tests implemented with pytest.
+- [x] Parameterized tests used for invalid mappings and invalid ratings.
+- [x] Complete ingestion component test suite executed successfully.
+
+Latest verified command:
+
+`python -m pytest tests/ingestion/ -v`
+
+Latest result:
+
+**19 passed in 1.30s**
+
+Test distribution:
+
+| Component | Tests | Result |
+|---|---:|---|
+| Normalizer | 5 | Passed |
+| Validator | 14 | Passed |
+| Total | 19 | Passed |
+
+These tests cover the normalizer and validator. The other ingestion components have been tested individually, but do not yet have an equivalent automated pytest suite.
 
 ## 5. Current database design
 
@@ -329,18 +377,16 @@ The following functionality has not yet been implemented or fully integrated:
 
 - [ ] Complete CSV upload endpoint.
 - [ ] Original CSV file storage in a persistent volume.
+- [ ] File hash calculation and duplicate file detection.
 - [ ] Complete ingestion pipeline integration.
 - [ ] Explicit user confirmation workflow for uncertain encoding, delimiter and header detection.
-- [ ] Comprehensive validation of review records.
-- [ ] Empty review text handling and invalid record classification.
-- [ ] Rating range and type validation.
-- [ ] Date parsing and invalid date handling.
+- [ ] Integration of inspection, profiling, detection, mapping, normalization and validation.
 - [ ] Duplicate review detection and handling.
 - [ ] Review persistence through the import pipeline.
 - [ ] Dataset ingestion status management.
 - [ ] Dataset capability detection.
 - [ ] Import summary and error reporting.
-- [ ] Automated Pytest suite and regression tests.
+- [ ] Broader automated pytest coverage for the remaining ingestion components and complete pipeline.
 - [ ] LangGraph agent and analytical tools.
 - [ ] LLM integration.
 - [ ] Frontend-to-backend integration.
@@ -351,11 +397,11 @@ The ingestion components have been implemented and tested individually, but the 
 
 ## 9. Next milestone — Complete CSV ingestion
 
-The next development phase will focus on completing and integrating the CSV ingestion pipeline.
+The next development phase will focus on integrating the existing CSV ingestion components into a controlled pipeline.
 
 The pipeline must support unknown CSV structures without assuming fixed column names, column order, number of columns or data types.
 
-Only the review text is mandatory. Optional fields must be detected and mapped when available.
+Only `review_text` is mandatory. Optional fields must be detected and mapped when available.
 
 Current implementation progress:
 
@@ -367,11 +413,12 @@ Current implementation progress:
 6. Review text identification — Basic implementation completed.
 7. Automatic optional field mapping — Basic implementation completed.
 8. Manual mapping correction — Basic implementation completed.
-9. Data normalization — First implementation completed.
-10. Data validation — Pending.
-11. Persistence in PostgreSQL — Pending.
-12. Dataset capability detection — Pending.
-13. Import summary and error reporting — Pending.
+9. Data normalization — Implemented and covered by automated tests.
+10. Data validation — Implemented and covered by automated tests.
+11. Pipeline orchestration — Pending.
+12. Persistence in PostgreSQL — Pending.
+13. Dataset capability detection — Pending.
+14. Import summary and error reporting — Pending.
 
 Original data and row-level traceability must be preserved.
 
