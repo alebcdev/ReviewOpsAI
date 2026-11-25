@@ -1,8 +1,8 @@
-
 from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.app.api.routes.ingestion import router as ingestion_router
 from backend.app.db.session import engine
 
 
@@ -11,6 +11,8 @@ app = FastAPI(
     description="API for intelligent customer review analysis",
     version="0.1.0",
 )
+
+app.include_router(ingestion_router)
 
 
 @app.get("/health")

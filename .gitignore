@@ -20,6 +20,11 @@ env/
 data/*
 !data/.gitkeep
 
+# Datos de muestra del proyecto
+!data/samples/
+data/samples/*
+!data/samples/*.csv
+
 # IDE y sistema operativo
 .vscode/
 .idea/

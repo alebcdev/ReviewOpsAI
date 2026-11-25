@@ -1,3 +1,4 @@
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,6 +14,8 @@ class Settings(BaseSettings):
 
     llm_api_key: str = ""
     llm_model: str = ""
+
+    uploads_dir: Path = Path("data/uploads")
 
     model_config = SettingsConfigDict(
         env_file=".env",
