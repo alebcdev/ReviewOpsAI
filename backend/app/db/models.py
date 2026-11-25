@@ -68,7 +68,7 @@ class Dataset(Base):
     column_profile: Mapped[dict] = mapped_column(
         JSONB,
         nullable=False,
-        default=dict,
+        default=list,
     )
 
     capabilities: Mapped[dict] = mapped_column(

@@ -1,8 +1,8 @@
 # ReviewOps AI — Project Status
 
-**Last updated:** 2026-11-24
-**Current phase:** Day 2 — Backend, database and CSV ingestion foundation
-**Overall status:** Initial backend and database foundation implemented and verified. Eight CSV ingestion components implemented, including the complete in-memory ingestion pipeline. All 43 ingestion tests passing. API integration and PostgreSQL persistence pending.
+**Last updated:** 2026-11-25 
+**Current phase:** Day 2 — Backend, database and CSV ingestion  
+**Overall status:** CSV ingestion workflow, HTTP confirmation endpoint and PostgreSQL persistence implemented and tested. Full test suite passing.
 
 ## 1. Project objective
 
@@ -24,7 +24,7 @@ The application uses three Docker Compose services:
 
 Architecture:
 
-Streamlit → FastAPI → PostgreSQL
+Streamlit → FastAPI → Services → PostgreSQL
 
 The services communicate through the Docker Compose internal network.
 
@@ -49,7 +49,7 @@ The LLM will not access PostgreSQL directly. It will interact with controlled an
 | Frontend | Streamlit | Initial implementation |
 | Containers | Docker | Implemented |
 | Orchestration | Docker Compose | Implemented |
-| Testing | Pytest 9.2.0 | Installed and ingestion tests implemented |
+| Testing | Pytest 9.2.0 | Implemented |
 | IDE | Visual Studio Code | In use |
 
 An external LLM API will be used rather than a large locally hosted model.
@@ -76,6 +76,25 @@ An external LLM API will be used rather than a large locally hosted model.
 - [x] PostgreSQL connectivity verified through SQLAlchemy.
 - [x] Database configuration implemented using Pydantic Settings.
 - [x] SQLAlchemy engine and session management implemented.
+- [x] CSV upload endpoint implemented: `POST /api/v1/ingestions`.
+- [x] CSV extension validation implemented.
+- [x] Empty file validation implemented.
+- [x] Upload size limit implemented: 25 MB.
+- [x] Files stored using UUID-based filenames.
+- [x] Original uploaded filename preserved in metadata.
+- [x] Ingestion preparation executed through the existing pipeline.
+- [x] File cleanup implemented when processing fails.
+- [x] Blocking ingestion processing moved to a threadpool.
+- [x] HTTP confirmation endpoint implemented: `POST /api/v1/ingestions/{ingestion_id}/confirm`.
+- [x] Manual mapping corrections accepted by the confirmation endpoint.
+- [x] Confirmed ingestion persisted to PostgreSQL.
+- [x] Transaction rollback implemented when persistence fails.
+- [x] Upload files and associated metadata cleaned up after successful confirmation.
+
+The ingestion API now exposes two stages:
+
+1. Upload and preparation: inspection, profiling, role detection, mapping proposal and preview.
+2. Confirmation: mapping application, normalization, validation and PostgreSQL persistence.
 
 ### Database
 
@@ -94,10 +113,18 @@ An external LLM API will be used rather than a large locally hosted model.
 - [x] Initial migration applied successfully.
 - [x] Physical database tables verified in PostgreSQL.
 - [x] Alembic current revision verified.
+- [x] Dataset persistence implemented.
+- [x] Normalized review persistence implemented.
+- [x] File hash calculation implemented.
+- [x] Decimal and datetime conversion handled before persistence.
+- [x] Database transaction and rollback behavior tested.
+- [x] Real persistence verified through a PostgreSQL query.
 
 Current migration:
 
 `fdffa08233c4_create_datasets_and_reviews`
+
+**Important:** PostgreSQL persistence is now implemented and verified. Duplicate file detection is not yet implemented.
 
 ### Frontend
 
@@ -105,6 +132,8 @@ Current migration:
 - [x] Initial Streamlit application created.
 - [x] Frontend tested inside Docker.
 - [x] Frontend accessible at `http://localhost:8501`.
+
+The frontend remains a placeholder interface and is not yet integrated with the ingestion API.
 
 ### Docker infrastructure
 
@@ -117,6 +146,17 @@ Current migration:
 - [x] FastAPI health endpoint verified.
 - [x] Database health endpoint verified.
 - [x] Streamlit and Swagger UI verified through browser.
+- [x] Persistent upload volume configured for the API.
+- [x] Upload directory configurable through `UPLOADS_DIR`.
+- [x] Docker Compose configuration validated.
+
+Current upload configuration:
+
+- Application default: `data/uploads`
+- Docker container path: `/app/data/uploads`
+- Docker volume: `uploads_data`
+
+The original CSV is temporarily stored in the persistent Docker upload volume during ingestion. After successful confirmation and database persistence, the uploaded CSV and its associated metadata files are cleaned up.
 
 ### CSV ingestion foundation
 
@@ -206,7 +246,6 @@ Only `review_text` is mandatory.
 - [x] `source_row` assigned using a 1-based data record ordinal.
 - [x] Original DataFrame is not modified.
 - [x] Invalid mappings rejected.
-- [x] Five automated pytest cases implemented for invalid mappings.
 
 The normalizer does not perform data cleaning, type correction or record rejection. These responsibilities belong to the validation stage.
 
@@ -232,8 +271,6 @@ The normalizer does not perform data cleaning, type correction or record rejecti
 
 The current MVP rating validation rule accepts values between 1 and 5. This is an explicit initial business assumption and may require configuration for datasets using other rating scales.
 
-Date parsing uses Pandas and may interpret ambiguous date formats heuristically. More explicit date-format handling can be considered when integrating the ingestion workflow.
-
 #### CSV loader — `loader.py`
 
 - [x] CSV loading based on inspection metadata.
@@ -246,7 +283,6 @@ Date parsing uses Pandas and may interpret ambiguous date formats heuristically.
 - [x] Empty CSV files handled.
 - [x] Invalid metadata rejected.
 - [x] Column count consistency checked.
-- [x] Fourteen automated pytest cases implemented.
 
 #### Ingestion pipeline — `pipeline.py`
 
@@ -258,39 +294,143 @@ Date parsing uses Pandas and may interpret ambiguous date formats heuristically.
 - [x] Normalization and validation executed after mapping confirmation.
 - [x] Original DataFrame preserved without modification.
 - [x] Valid and invalid records returned with a validation summary.
-- [x] Ten automated pytest cases implemented.
+- [x] Service-level preparation and confirmation stages implemented.
+- [x] Pipeline connected to the HTTP confirmation endpoint.
+- [x] Confirmed valid records passed to the persistence service.
 
-The pipeline currently keeps the DataFrame in memory between preparation and confirmation. This is suitable for the current service-level implementation but is not yet a persistent workflow across independent HTTP requests.
+The prepared ingestion is represented between HTTP requests by the uploaded CSV and its associated metadata. The confirmation endpoint reloads and processes the CSV before applying the final mapping and persisting the result.
 
-#### Automated ingestion tests
+### CSV upload and confirmation API
+
+Implemented under `backend/app/api/routes/ingestion.py`.
+
+**Upload endpoint:**
+
+`POST /api/v1/ingestions`
+
+- [x] Multipart CSV upload.
+- [x] Filename validation and path sanitization.
+- [x] CSV extension validation.
+- [x] Empty file rejection.
+- [x] 25 MB upload limit.
+- [x] UUID-based file storage.
+- [x] Persistent upload directory configured.
+- [x] Ingestion preparation invoked.
+- [x] Metadata and preview returned.
+- [x] HTTP 422 returned for pipeline validation errors.
+- [x] HTTP 500 behavior tested for unexpected errors.
+- [x] Temporary file cleanup on errors.
+- [x] File closure guaranteed.
+
+**Confirmation endpoint:**
+
+`POST /api/v1/ingestions/{ingestion_id}/confirm`
+
+- [x] Uploaded ingestion retrieved using its UUID.
+- [x] Associated metadata retrieved.
+- [x] CSV preparation executed again before confirmation.
+- [x] Automatic mapping applied.
+- [x] Manual mapping corrections supported.
+- [x] Mapping and validation errors handled.
+- [x] File SHA-256 hash calculated.
+- [x] Dataset and valid reviews persisted to PostgreSQL.
+- [x] Transaction rollback handled by the persistence service.
+- [x] Dataset identifier and ingestion summary returned.
+- [x] Uploaded files cleaned up after successful persistence.
+
+The complete ingestion flow has been tested through the API and verified against the actual PostgreSQL database.
+
+### PostgreSQL persistence
+
+Implemented under `backend/app/services/ingestion/persistence.py`.
+
+- [x] Dataset creation implemented.
+- [x] Valid review records converted into database models.
+- [x] Original data stored in JSONB.
+- [x] Original source row preserved.
+- [x] Optional review fields persisted.
+- [x] Rating converted to `Decimal` where applicable.
+- [x] Pandas timestamps converted to Python datetimes.
+- [x] Dataset and reviews saved in a single transaction.
+- [x] Commit and refresh implemented.
+- [x] Rollback implemented when an exception occurs.
+- [x] Invalid persistence input rejected.
+- [x] Persistence unit tests implemented.
+
+**Real PostgreSQL verification:**
+
+A CSV containing four reviews was uploaded and confirmed through the API.
+
+The confirmation response returned:
+
+- Dataset ID: `7adc713f-395e-4694-a0ba-13d82658a189`
+- Status: `completed`
+- Total records: 4
+- Valid records: 4
+- Invalid records: 0
+
+A direct SQL query against PostgreSQL confirmed:
+
+| Database field | Verified value |
+|---|---:|
+| Row count | 4 |
+| Valid row count | 4 |
+| Invalid row count | 0 |
+| Stored reviews | 4 |
+
+This confirms that the ingestion workflow successfully persists the dataset and its normalized reviews in PostgreSQL.
+
+### Automated ingestion tests
 
 - [x] Pytest 9.2.0 installed.
 - [x] Loader tests implemented.
 - [x] Normalizer mapping validation tests implemented.
 - [x] Validator tests implemented.
 - [x] Complete pipeline tests implemented.
-- [x] Parameterized tests used for invalid mappings and ratings.
-- [x] Manual and automatic mapping tested.
-- [x] Original data preservation tested.
-- [x] Full ingestion test suite executed successfully.
+- [x] API upload tests implemented.
+- [x] CSV inspector fallback tests implemented.
+- [x] Ambiguous delimiter behavior tested.
+- [x] Multiline quoted fields tested.
+- [x] API error handling and file cleanup tested.
+- [x] Persistence tests implemented.
+- [x] Persistence rollback tested.
+- [x] Full test suite executed successfully after persistence integration.
 
 Latest verified command:
 
-`python -m pytest tests/ingestion/ -v`
+`python -m pytest -v`
 
 Latest result:
 
-**43 passed in 1.47s**
+**54 passed in 4.24s**
 
 Test distribution:
 
 | Component | Tests | Result |
 |---|---:|---|
+| API | 6 | Passed |
+| Inspector | 2 | Passed |
 | Loader | 14 | Passed |
 | Normalizer mapping checks | 5 | Passed |
-| Validator | 14 | Passed |
+| Persistence | 3 | Passed |
 | Pipeline | 10 | Passed |
-| Total | 43 | Passed |
+| Validator | 14 | Passed |
+| **Total** | **54** | **Passed** |
+
+### Sample CSV files
+
+The following sample files are version-controlled under `data/samples/`:
+
+- `api_upload_reviews.csv`
+- `test_encoding.csv`
+- `test_no_header.csv`
+- `test_pipe.csv`
+- `test_reviews.csv`
+- `test_tab.csv`
+
+`test_encoding.csv` currently contains UTF-8 with BOM. It does not yet test Windows-1252 encoding specifically.
+
+Two manual diagnostic scripts for delimiter fallback were removed after their scenarios were converted into automated tests in `tests/ingestion/test_inspector.py`.
 
 ## 5. Current database design
 
@@ -304,7 +444,7 @@ Fields:
 
 - `id`: UUID primary key.
 - `filename`: Original filename.
-- `file_hash`: File hash.
+- `file_hash`: SHA-256 file hash.
 - `status`: Processing status.
 - `row_count`: Total records.
 - `valid_row_count`: Valid records.
@@ -339,15 +479,17 @@ The relationship between datasets and reviews uses `ON DELETE CASCADE`.
 
 The database schema supports optional metadata and preservation of unknown CSV attributes through JSONB.
 
-The original CSV file itself still needs to be implemented in persistent file storage.
+The original uploaded CSV is temporarily stored in the persistent Docker upload volume during ingestion. The normalized dataset and valid reviews are persisted in PostgreSQL.
 
 ## 6. Current Docker services
 
 | Service | Container port | Host port | Status |
 |---|---:|---:|---|
-| Frontend | 8501 | 8501 | Verified |
-| API | 8000 | 8000 | Verified |
-| PostgreSQL | 5432 | 5432 | Healthy |
+| Frontend | 8501 | 8501 | Running |
+| API | 8000 | 8000 | Running |
+| PostgreSQL | 5432 | 5432 | Running |
+
+The user has confirmed that the services have already been running.
 
 Start services:
 
@@ -373,7 +515,7 @@ Stop services:
 docker compose down
 ```
 
-The PostgreSQL data volume is persistent and is not removed by `docker compose down`.
+The PostgreSQL and upload volumes are persistent and are not removed by `docker compose down`.
 
 ## 7. Database migration commands
 
@@ -407,60 +549,43 @@ The first migration has been successfully applied and verified.
 
 The following functionality has not yet been implemented or fully integrated:
 
-- [ ] Complete CSV upload endpoint.
-- [ ] Original CSV file storage in a persistent volume.
-- [ ] File hash calculation and duplicate file detection.
+- [ ] Duplicate file detection using the calculated SHA-256 hash.
 - [ ] Explicit user confirmation workflow for uncertain encoding, delimiter and header detection.
-- [ ] Integration of inspection, profiling, detection, mapping, normalization and validation.
-- [ ] Duplicate review detection and handling.
-- [ ] Review persistence through the import pipeline.
-- [ ] Dataset ingestion status management.
 - [ ] Dataset capability detection.
-- [ ] Import summary and error reporting.
-- [ ] HTTP integration of the ingestion preparation and confirmation stages.
-- [ ] Temporary or persistent storage to maintain prepared datasets between HTTP requests.
-- [ ] Broader automated coverage for CSV inspection and semantic role detection.
+- [ ] More complete handling and reporting of invalid records.
+- [ ] Duplicate review detection and handling.
+- [ ] Frontend integration with the ingestion API.
 - [ ] LangGraph agent and analytical tools.
 - [ ] LLM integration.
-- [ ] Frontend-to-backend integration.
+- [ ] Chat interface.
+- [ ] Analytical reports.
 
 The current frontend remains a placeholder interface.
 
-The eight ingestion components are implemented and orchestrated by a service-level pipeline. The complete end-to-end workflow is not yet available through the API, and PostgreSQL persistence has not been integrated into the pipeline.
+The backend ingestion and persistence workflow is implemented and verified, but the complete user-facing application is not yet available.
 
-## 9. Next milestone — Complete CSV ingestion
+## 9. Next milestone — AI agent and analytical capabilities
 
-The next development phase will focus on integrating the existing CSV ingestion components into a controlled pipeline.
+The next development phase will focus on building the AI analysis layer on top of the existing ingestion and database foundation.
 
-The pipeline must support unknown CSV structures without assuming fixed column names, column order, number of columns or data types.
+The agent must operate on persisted datasets and use controlled analytical tools. It must not execute arbitrary SQL or access PostgreSQL directly.
 
-Only `review_text` is mandatory. Optional fields must be detected and mapped when available.
+Planned implementation:
 
-Current implementation progress:
+1. Review the existing backend architecture and dependencies.
+2. Install and configure LangChain and LangGraph.
+3. Define the agent state and workflow.
+4. Implement controlled analytical tools using Python and SQLAlchemy.
+5. Support dataset-aware analysis.
+6. Integrate an external LLM API.
+7. Implement natural-language responses grounded in actual dataset results.
+8. Add tests for the agent and its analytical tools.
 
-1. File upload and persistent storage — Pending.
-2. File hash calculation and duplicate file detection — Pending.
-3. Encoding and delimiter detection — Basic implementation completed.
-4. Header inspection — Basic implementation completed.
-5. Column profiling and type detection — Basic implementation completed.
-6. Review text identification — Basic implementation completed.
-7. Automatic optional field mapping — Basic implementation completed.
-8. Manual mapping correction — Basic implementation completed.
-9. Data normalization — Implemented and covered by automated tests.
-10. Data validation — Implemented and covered by automated tests.
-11. Pipeline orchestration — Implemented and covered by automated tests.
-12. Persistence in PostgreSQL — Pending.
-13. Dataset capability detection — Pending.
-14. Import summary and error reporting — Pending.
+The agent must adapt its responses to the information actually available in each dataset.
 
-Original data and row-level traceability must be preserved.
+It must not invent missing ratings, dates, products, trends or other analytical results.
 
-The service-level pipeline exposes two stages:
-
-- `prepare_ingestion()`: inspects, loads and profiles the CSV, detects semantic roles, proposes a mapping and generates a preview.
-- `confirm_ingestion()`: applies automatic or manually corrected mappings, normalizes the records and validates them.
-
-The current implementation retains the Pandas DataFrame in memory between these stages. An HTTP-compatible mechanism for preserving this state must be designed before exposing the workflow through separate API requests.
+The frontend chat interface and reporting capabilities will follow once the backend agent is functional.
 
 ## 10. Development principles
 
@@ -476,3 +601,30 @@ The current implementation retains the Pandas DataFrame in memory between these 
 - Prioritize a functional, demonstrable MVP over unnecessary complexity.
 - Keep normalization separate from validation and persistence.
 - Use column positions to preserve the identity of duplicate or unnamed original columns.
+
+## 11. Git status and latest commit
+
+Latest known commit:
+
+`fcf72c4 feat: add CSV ingestion API endpoint`
+
+This commit includes:
+
+- CSV upload endpoint.
+- Upload directory configuration.
+- Persistent upload volume in Docker Compose.
+- `python-multipart` dependency.
+- API tests.
+- Inspector fallback tests.
+- CSV sample files.
+- `.gitignore` updates.
+
+The persistence implementation and its tests have passed the full test suite and have been verified against PostgreSQL.
+
+**Pending:** Commit the persistence and confirmation endpoint changes together with this status update.
+
+Latest verified full test suite:
+
+`54 passed in 4.24s`
+
+**Current development milestone: Day 2 — CSV ingestion, HTTP confirmation and PostgreSQL persistence implemented and verified.**
