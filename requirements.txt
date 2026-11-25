@@ -7,3 +7,6 @@ pydantic-settings
 alembic
 pytest
 python-multipart
+langchain
+langgraph
+langchain-google-genai
