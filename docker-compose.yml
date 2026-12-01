@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-reviewops}
       POSTGRES_USER: ${POSTGRES_USER:-reviewops}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     ports:
       - "5432:5432"
     volumes:
@@ -32,9 +32,47 @@ services:
       UPLOADS_DIR: /app/data/uploads
     volumes:
       - uploads_data:/app/data/uploads
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/db', timeout=5)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      init-permissions:
+        condition: service_completed_successfully
+
+  migrate:
+    image: reviewops-ai:dev
+    command: alembic upgrade head
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-reviewops}
+      POSTGRES_USER: ${POSTGRES_USER:-reviewops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  init-permissions:
+    image: reviewops-ai:dev
+    user: "0:0"
+    command: ["chown", "-R", "appuser:appgroup", "/app/data/uploads"]
+    volumes:
+      - uploads_data:/app/data/uploads
+    restart: "no"
 
   frontend:
     build: .
@@ -46,7 +84,8 @@ services:
     ports:
       - "8501:8501"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   postgres_data:

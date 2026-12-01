@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -38,8 +38,8 @@ def database_health_check():
             "database": "connected",
         }
 
-    except SQLAlchemyError:
-        return {
-            "status": "error",
-            "database": "disconnected",
-        }
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Database health check failed.",
+        ) from exc
