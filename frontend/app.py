@@ -15,16 +15,17 @@ st.session_state.setdefault("active_dataset_id", None)
 page = st.navigation(
     [
         st.Page(
-            "app_pages/dashboard.py",
-            title="Dashboard",
-            icon=":material/dashboard:",
-            help="A starting point for your customer review datasets.",
-        ),
-        st.Page(
             "app_pages/import_reviews.py",
             title="Import reviews",
             icon=":material/upload_file:",
             help="Upload, inspect, and confirm a customer review CSV.",
+        ),
+        st.Page(
+            "app_pages/dashboard.py",
+            title="Dashboard",
+            icon=":material/dashboard:",
+            default=True,
+            help="A starting point for your customer review datasets.",
         ),
         st.Page(
             "app_pages/dataset_analytics.py",

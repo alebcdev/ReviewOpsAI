@@ -1,3 +1,4 @@
+import ast
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -10,6 +11,53 @@ FRONTEND = ROOT / "frontend"
 
 if str(FRONTEND) not in sys.path:
     sys.path.insert(0, str(FRONTEND))
+
+
+def test_navigation_menu_order_matches_requested_order():
+    app_tree = ast.parse(
+        (FRONTEND / "app.py").read_text(encoding="utf-8")
+    )
+    navigation_call = next(
+        node
+        for node in ast.walk(app_tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "st"
+        and node.func.attr == "navigation"
+    )
+    registered_pages = []
+    for page_call in navigation_call.args[0].elts:
+        page_path = ast.literal_eval(page_call.args[0])
+        title = next(
+            ast.literal_eval(keyword.value)
+            for keyword in page_call.keywords
+            if keyword.arg == "title"
+        )
+        registered_pages.append((title, page_path))
+
+    assert registered_pages == [
+        ("Import reviews", "app_pages/import_reviews.py"),
+        ("Dashboard", "app_pages/dashboard.py"),
+        ("Dataset analytics", "app_pages/dataset_analytics.py"),
+        ("AI assistant", "app_pages/assistant.py"),
+    ]
+    default_pages = [
+        ast.literal_eval(
+            next(
+                keyword.value
+                for keyword in page_call.keywords
+                if keyword.arg == "title"
+            )
+        )
+        for page_call in navigation_call.args[0].elts
+        if any(
+            keyword.arg == "default"
+            and ast.literal_eval(keyword.value) is True
+            for keyword in page_call.keywords
+        )
+    ]
+    assert default_pages == ["Dashboard"]
 
 
 def test_import_confirmation_and_chat_state_survive_navigation():
@@ -71,6 +119,10 @@ def test_import_confirmation_and_chat_state_survive_navigation():
             "services.api_client.confirm_ingestion",
             return_value=confirmation,
         ) as confirm_mock,
+        patch(
+            "services.api_client.list_datasets",
+            return_value={"datasets": []},
+        ),
         patch(
             "services.api_client.chat_with_dataset",
             return_value={"answer": "Customers like the product."},
