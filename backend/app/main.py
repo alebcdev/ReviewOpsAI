@@ -4,6 +4,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api.routes.ingestion import router as ingestion_router
 from backend.app.api.routes.chat import router as chat_router
+from backend.app.api.routes.datasets import router as datasets_router
 from backend.app.db.session import engine
 
 
@@ -14,6 +15,7 @@ app = FastAPI(
 )
 
 app.include_router(ingestion_router)
+app.include_router(datasets_router)
 app.include_router(chat_router)
 
 @app.get("/health")
